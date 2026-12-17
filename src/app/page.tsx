@@ -1,69 +1,82 @@
-import Image from "next/image";
+// src/app/page.tsx
+// Home page URL: /
+// Redirects logged-in users directly to their role dashboard,
+// or shows a clean welcome screen for visitors.
 
-export default function Home() {
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { GraduationCap, ShieldCheck, BookOpen, Users } from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
+
+export default async function HomePage() {
+  // 1. If the user already has a valid login cookie, send them straight to their dashboard
+  const user = await getCurrentUser();
+  if (user) {
+    if (user.role === "ADMIN") redirect("/dashboard/admin");
+    if (user.role === "FACULTY") redirect("/dashboard/faculty");
+    redirect("/dashboard/student");
+  }
+
+  // 2. Otherwise, show the public landing page
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-12">
+      <div className="max-w-3xl w-full text-center">
+        {/* Logo Badge */}
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-600 text-white shadow-md mb-6">
+          <GraduationCap className="w-9 h-9" />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight">
+          University Learning Management System
+        </h1>
+        <p className="mt-4 text-lg text-slate-600 max-w-2xl mx-auto">
+          One unified academic portal for departments, courses, study materials,
+          assignments, attendance tracking, and timed online quizzes.
+        </p>
+
+        {/* Action Buttons */}
+        <div className="mt-8 flex flex-wrap justify-center gap-4">
+          <Link
+            href="/login"
+            className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            Sign In to Portal
+          </Link>
+          <Link
+            href="/register"
+            className="px-6 py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-800 font-semibold border border-slate-300 transition"
           >
-            Documentation
-          </a>
+            Student Registration
+          </Link>
         </div>
-      </main>
+
+        {/* 3 Role Overview Cards */}
+        <div className="mt-14 grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <ShieldCheck className="w-6 h-6 text-purple-600 mb-2" />
+            <h2 className="font-bold text-slate-900">Admin Portal</h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Manage departments, semesters, courses, faculty assignments, and enrollments.
+            </p>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <BookOpen className="w-6 h-6 text-blue-600 mb-2" />
+            <h2 className="font-bold text-slate-900">Faculty Portal</h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Post study materials, grade assignments, mark attendance, and create timed quizzes.
+            </p>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <Users className="w-6 h-6 text-emerald-600 mb-2" />
+            <h2 className="font-bold text-slate-900">Student Portal</h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Track course progress, submit work, monitor attendance alerts, and take quizzes.
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,251 @@
+// prisma/schema.prisma
+// This file is the single source of truth for our PostgreSQL database.
+// Prisma reads these models and automatically creates matching SQL tables.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL") // Reads the connection string from your .env file
+}
+
+// ==========================================
+// 1. ENUMS (Fixed allowed values)
+// ==========================================
+
+enum Role {
+  ADMIN
+  FACULTY
+  STUDENT
+}
+
+enum MaterialType {
+  PDF
+  PPT
+  VIDEO
+  NOTES
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+// ==========================================
+// 2. USERS & ACADEMIC STRUCTURE
+// ==========================================
+
+model Department {
+  id        String     @id @default(cuid()) // Auto-generated unique ID
+  name      String     @unique              // Example: "Computer Applications"
+  code      String     @unique              // Example: "MCA"
+  createdAt DateTime   @default(now())
+
+  // Relationships
+  semesters Semester[]
+  courses   Course[]
+  users     User[]
+}
+
+model Semester {
+  id           String     @id @default(cuid())
+  name         String                         // Example: "Semester 3"
+  number       Int                            // Example: 3
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  courses Course[]
+  users   User[]
+
+  // Prevents creating two "Semester 3" records inside the same department
+  @@unique([departmentId, number])
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  password     String                          // Stored as a bcrypt hash, never plain text
+  role         Role        @default(STUDENT)
+
+  // Optional links (Admins don't need a department or semester; Students have both)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  semesterId   String?
+  semester     Semester?   @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  taughtCourses     Course[]         @relation("FacultyCourses") // Courses this faculty teaches
+  enrollments       Enrollment[]                                 // Courses this student takes
+  lessonProgress    LessonProgress[]
+  submissions       Submission[]
+  attendanceRecords Attendance[]
+  quizAttempts      QuizAttempt[]
+}
+
+model Course {
+  id           String     @id @default(cuid())
+  code         String     @unique              // Example: "MCA301"
+  title        String                          // Example: "Full-Stack Web Development"
+  description  String?
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  semesterId   String
+  semester     Semester   @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  // Assigned faculty member (optional until Admin assigns one)
+  facultyId String?
+  faculty   User?   @relation("FacultyCourses", fields: [facultyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  // Relationships
+  enrollments       Enrollment[]
+  materials         LearningMaterial[]
+  assignments       Assignment[]
+  attendanceRecords Attendance[]
+  quizzes           Quiz[]
+}
+
+model Enrollment {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId   String
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  enrolledAt DateTime @default(now())
+
+  // Prevents a student from enrolling in the same course twice
+  @@unique([studentId, courseId])
+}
+
+// ==========================================
+// 3. STUDY MATERIALS & LESSON PROGRESS
+// ==========================================
+
+model LearningMaterial {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  type        MaterialType @default(PDF)
+  fileUrl     String                          // Link to PDF, PPT, YouTube video, or notes
+  order       Int          @default(1)        // Controls lesson display order
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+
+  progress LessonProgress[]
+}
+
+model LessonProgress {
+  id          String           @id @default(cuid())
+  studentId   String
+  student     User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  materialId  String
+  material    LearningMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  completed   Boolean          @default(true)
+  completedAt DateTime         @default(now())
+
+  // One progress record per student per lesson
+  @@unique([studentId, materialId])
+}
+
+// ==========================================
+// 4. ASSIGNMENTS & GRADING
+// ==========================================
+
+model Assignment {
+  id          String       @id @default(cuid())
+  title       String
+  description String
+  dueDate     DateTime
+  maxMarks    Int          @default(100)
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+
+  submissions Submission[]
+}
+
+model Submission {
+  id           String     @id @default(cuid())
+  assignmentId String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fileUrl      String                        // Submitted link or file path
+  notes        String?                       // Optional message from student
+  submittedAt  DateTime   @default(now())
+
+  // Filled in later when Faculty grades the submission
+  marks    Int?
+  feedback String?
+
+  // One submission per student per assignment (can be updated if resubmitted)
+  @@unique([assignmentId, studentId])
+}
+
+// ==========================================
+// 5. ATTENDANCE TRACKER
+// ==========================================
+
+model Attendance {
+  id        String           @id @default(cuid())
+  courseId  String
+  course    Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  // Stored as "YYYY-MM-DD" string to prevent timezone off-by-one-day bugs
+  date      String
+  status    AttendanceStatus @default(PRESENT)
+
+  // One attendance mark per student per course on any given date
+  @@unique([courseId, studentId, date])
+}
+
+// ==========================================
+// 6. TIMED ONLINE QUIZZES
+// ==========================================
+
+model Quiz {
+  id              String        @id @default(cuid())
+  title           String
+  description     String?
+  durationMinutes Int           @default(15) // Countdown timer length
+  courseId        String
+  course          Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id            String @id @default(cuid())
+  quizId        String
+  quiz          Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text          String
+  optionA       String
+  optionB       String
+  optionC       String
+  optionD       String
+  correctOption String // Must be "A", "B", "C", or "D"
+  marks         Int    @default(1)
+}
+
+model QuizAttempt {
+  id          String   @id @default(cuid())
+  quizId      String
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  score       Int
+  totalMarks  Int
+  submittedAt DateTime @default(now())
+}
